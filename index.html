@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>가전 이상음 탐지 실험</title>
+<meta name="description" content="정상 소리만으로 가전 이상음을 찾는 머신러닝 실험. 7조 오디오데이터분석 기말 프로젝트.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* 방향: 스펙트로그램 같은 차가운 잉크색 바탕, 이상 신호만 주황으로 표시. 한 열 편집 레이아웃에 표와 막대그래프 */
+:root {
+  --bg: #f4f6f8;
+  --surface: #ffffff;
+  --ink: #14202b;
+  --muted: #5a6b7a;
+  --line: #d5dde4;
+  --accent: #1f5f8b;
+  --alert: #d4501e;
+  --soft: #e6edf2;
+  --font-body: "IBM Plex Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1820; --surface: #16222c; --ink: #e5edf3; --muted: #93a5b4; --line: #2a3a47; --accent: #6db3e0; --alert: #f08455; --soft: #1d2c38;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f1820; --surface: #16222c; --ink: #e5edf3; --muted: #93a5b4; --line: #2a3a47; --accent: #6db3e0; --alert: #f08455; --soft: #1d2c38;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 16px; line-height: 1.7; }
+a { color: var(--accent); }
+a:focus-visible, button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.wrap { max-width: 880px; margin: 0 auto; padding: 0 20px; }
+header.top { border-bottom: 1px solid var(--line); background: var(--surface); }
+header.top .wrap { display: flex; flex-wrap: wrap; gap: 8px 22px; padding-top: 12px; padding-bottom: 12px; align-items: center; justify-content: space-between; }
+header.top b { font-family: var(--font-mono); font-size: 13px; font-weight: 500; letter-spacing: .02em; }
+nav { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 14px; }
+nav a { color: var(--muted); text-decoration: none; }
+nav a:hover { color: var(--accent); }
+.hero { padding: 56px 0 28px; }
+.hero canvas { display: block; width: 100%; height: 120px; border-radius: 6px; background: var(--soft); margin-bottom: 28px; }
+h1 { font-size: clamp(28px, 5vw, 44px); line-height: 1.25; margin: 0 0 14px; font-weight: 600; text-wrap: balance; letter-spacing: -.01em; }
+.lead { font-size: 18px; color: var(--muted); max-width: 62ch; margin: 0; }
+section { padding: 40px 0 8px; }
+h2 { font-size: 24px; margin: 0 0 6px; font-weight: 600; text-wrap: balance; }
+h3 { font-size: 17px; margin: 28px 0 6px; font-weight: 600; }
+p { max-width: 68ch; margin: 8px 0; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin: 26px 0 0; }
+.kpi { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; }
+.kpi .v { font-family: var(--font-mono); font-size: 28px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.kpi .l { font-size: 13px; color: var(--muted); line-height: 1.45; }
+.box { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 18px 20px; margin: 14px 0; }
+.tablewrap { overflow-x: auto; margin: 12px 0; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: 14.5px; min-width: 480px; }
+th, td { text-align: left; padding: 9px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-weight: 600; background: var(--soft); font-size: 13px; letter-spacing: .02em; }
+tr:last-child td { border-bottom: 0; }
+td.n, th.n { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bars { display: grid; gap: 7px; margin: 14px 0; }
+.bar { display: grid; grid-template-columns: 104px 1fr 112px; gap: 10px; align-items: center; font-size: 14px; }
+.bar .name { text-align: right; color: var(--ink); }
+.bar .track { position: relative; height: 20px; background: var(--soft); border-radius: 3px; }
+.bar .fill { position: absolute; inset: 0 auto 0 0; background: var(--accent); border-radius: 3px; }
+.bar.weak .fill { background: var(--muted); opacity: .55; }
+.bar .err { position: absolute; top: 50%; height: 2px; background: var(--ink); opacity: .55; transform: translateY(-50%); }
+.bar .half { position: absolute; top: -3px; bottom: -3px; width: 0; border-left: 2px dashed var(--alert); }
+.bar .val { font-family: var(--font-mono); font-size: 13px; font-variant-numeric: tabular-nums; }
+.legend { font-size: 13px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 4px 0 0; }
+.sw { display: inline-block; width: 12px; height: 12px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+.chip { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); font-family: var(--font-mono); }
+.chip.alert { color: var(--alert); border-color: var(--alert); }
+.steps svg { width: 100%; height: auto; display: block; }
+.steps text { fill: var(--ink); font-family: var(--font-mono); font-size: 12px; }
+.steps .axis { stroke: var(--line); }
+.steps .line { stroke: var(--accent); fill: none; stroke-width: 2.5; }
+.steps .dot { fill: var(--accent); }
+.steps .dot.end { fill: var(--alert); }
+.steps .lab { fill: var(--muted); font-family: var(--font-body); font-size: 11.5px; }
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+code, pre { font-family: var(--font-mono); font-size: 13.5px; }
+pre { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; overflow-x: auto; margin: 12px 0; }
+footer { margin-top: 56px; border-top: 1px solid var(--line); padding: 24px 0 48px; color: var(--muted); font-size: 14px; }
+@media (max-width: 560px) {
+  .bar { grid-template-columns: 78px 1fr 84px; gap: 8px; font-size: 13px; }
+  .hero { padding-top: 36px; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <b>7조 / 오디오데이터분석</b>
+    <nav aria-label="목차">
+      <a href="#question">질문</a><a href="#data">데이터</a><a href="#method">방법</a><a href="#result">결과</a><a href="#fix">보정</a><a href="#direct">직접 수집</a><a href="#leak">누수 점검</a><a href="#limit">한계</a><a href="#demo">데모</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="hero">
+    <canvas id="spec" aria-label="소리의 스펙트로그램을 본뜬 장식 그림" role="img"></canvas>
+    <h1>가전은 달라도, 고장은 같은 소리를 낼까?</h1>
+    <p class="lead">고장 소리는 구하기 어렵고 정상 소리는 쉽다. 정상음만 학습해서 이상음을 찾을 수 있는지, 산업용 기계 데이터가 가전에 도움이 되는지, 공개 데이터로 학습한 모델이 직접 녹음한 소리에도 통하는지 실험했다. 딥러닝 없이 고전 머신러닝만 썼다.</p>
+    <div class="kpis">
+      <div class="kpi"><div class="v">8,369</div><div class="l">사용한 음원 (정상 6,868, 이상 1,501)</div></div>
+      <div class="kpi"><div class="v">0.82</div><div class="l">주력 5종 평균 AUC<br>(처음 설정 0.67)</div></div>
+      <div class="kpi"><div class="v">246</div><div class="l">직접 수집 클립 (직접 녹음 95, 유튜브 151)</div></div>
+      <div class="kpi"><div class="v">0</div><div class="l">주력 5종에서 확인된 학습·평가 묶음 겹침</div></div>
+    </div>
+  </div>
+
+  <section id="question">
+    <h2>질문</h2>
+    <p>가전마다 이상음을 모아 학습시키기는 어렵다. 그래서 세 가지를 확인했다.</p>
+    <ol>
+      <li>정상음만으로 이상을 얼마나 찾을 수 있나.</li>
+      <li>산업용 팬과 베어링 데이터를 같이 학습하면 가전 성능이 오르나.</li>
+      <li>공개 데이터로 학습한 모델이 직접 수집한 소리에도 통하나.</li>
+    </ol>
+  </section>
+
+  <section id="data">
+    <h2>데이터</h2>
+    <p>기기별로 정상과 이상을 나눠 센 값이다. 같은 원본 녹음에서 잘린 조각은 반드시 같은 쪽에 두도록 분할 단위를 정했다.</p>
+    <div class="tablewrap"><table>
+      <tr><th>기기</th><th class="n">정상</th><th class="n">이상</th><th>주 출처</th></tr>
+      <tr><td>산업용 팬</td><td class="n">2,200</td><td class="n">200</td><td>DCASE 2023, 2025</td></tr>
+      <tr><td>헤어드라이어</td><td class="n">1,113</td><td class="n">100</td><td>DCASE 2024</td></tr>
+      <tr><td>전동칫솔</td><td class="n">1,100</td><td class="n">100</td><td>DCASE 2024</td></tr>
+      <tr><td>산업용 베어링</td><td class="n">1,093</td><td class="n">101</td><td>DCASE 2025</td></tr>
+      <tr><td>청소기</td><td class="n">200</td><td class="n">200</td><td>DCASE 2023</td></tr>
+      <tr><td>세탁기</td><td class="n">524</td><td class="n">319</td><td>Freesound, 공개 데이터, 직접 녹음</td></tr>
+      <tr><td>건조기</td><td class="n">364</td><td class="n">221</td><td>Freesound, 공개 데이터, 직접 녹음</td></tr>
+      <tr><td>선풍기, 에어컨, 냉장고</td><td class="n">260</td><td class="n">256</td><td>Freesound, 유튜브, 직접 녹음</td></tr>
+    </table></div>
+    <p>모든 파일은 16 kHz, 모노, 16비트로 맞췄다. 중복 1,209개와 무음, 잡음, 1초 미만 등 63개는 뺐다. DCASE는 CC BY-NC-SA 4.0이고 Freesound는 파일마다 라이선스가 달라 출처를 표기해야 한다.</p>
+  </section>
+
+  <section id="method">
+    <h2>방법</h2>
+    <div class="two">
+      <div class="box"><b>학습</b><p>정상 소리만 학습한다. 정상 분포에서 멀수록 이상 점수가 커진다.</p></div>
+      <div class="box"><b>특징</b><p>선형 스펙트럼 128구간(평균, 표준편차, 90분위)과 MFCC 20개(평균, 표준편차, delta 표준편차).</p></div>
+      <div class="box"><b>모델</b><p>마할라노비스, GMM, PCA 재구성 오차, kNN. 각 점수를 학습 정상 점수의 95분위수로 나눠 평균한다.</p></div>
+      <div class="box"><b>임계값</b><p>학습 정상 점수의 95분위수. 정상의 약 5%는 경보가 울린다는 뜻이다.</p></div>
+    </div>
+    <p>평가는 원본 녹음 단위로 나눈 5겹 교차검증을 5번 반복한 AUC다. AUC는 이상 소리가 정상 소리보다 높은 점수를 받을 확률이고 0.5가 무작위 수준이다.</p>
+  </section>
+
+  <section id="result">
+    <h2>결과</h2>
+    <p>주력은 같은 조건에서 정상과 이상을 함께 녹음한 DCASE 5종이다. 회색 막대는 정상과 이상의 출처가 달라 점수를 신뢰하기 어려운 기기다.</p>
+    <div class="bars" id="bars" role="list" aria-label="기기별 AUC"></div>
+    <div class="legend"><span><i class="sw" style="background:var(--accent)"></i>주력 5종</span><span><i class="sw" style="background:var(--muted);opacity:.55"></i>신뢰 어려움 또는 한계 기기</span><span><i class="sw" style="background:var(--alert)"></i>무작위 수준 0.5</span></div>
+
+    <h3>산업용 데이터를 같이 학습하면 나아지나</h3>
+    <p>대상 가전 정상과 같은 양의 산업용 정상을 섞어 비교했다. 대부분 효과가 없거나 낮아졌고, 대상 정상이 5 - 10개뿐일 때만 헤어드라이어에서 소폭 나아졌다.</p>
+    <div class="tablewrap"><table>
+      <tr><th>기기</th><th class="n">대상만</th><th class="n">산업용 섞음</th></tr>
+      <tr><td>전동칫솔</td><td class="n">0.895</td><td class="n">0.894</td></tr>
+      <tr><td>헤어드라이어</td><td class="n">0.816</td><td class="n">0.744</td></tr>
+      <tr><td>청소기</td><td class="n">0.772</td><td class="n">0.724</td></tr>
+      <tr><td>세탁기</td><td class="n">0.591</td><td class="n">0.594</td></tr>
+      <tr><td>건조기</td><td class="n">0.578</td><td class="n">0.564</td></tr>
+    </table></div>
+    <p>한 가전으로 학습해 다른 가전을 평가하면 헤어드라이어, 전동칫솔, 청소기 사이는 0.3 - 0.55로 거의 전이되지 않았다. 가전마다 고장 소리가 다르다는 뜻이다.</p>
+  </section>
+
+  <section id="fix">
+    <h2>처음 결과와 보정</h2>
+    <p>주력 5종 평균 AUC가 단계마다 어떻게 올랐는지다.</p>
+    <div class="box steps"><svg id="stepsvg" viewBox="0 0 760 270" role="img" aria-label="단계별 평균 AUC 변화"></svg></div>
+    <ul>
+      <li>처음에는 분할 하나로 평가했는데 이상 클립이 28 - 32개뿐이라 점수가 흔들렸다. 원본 녹음 단위 5겹 교차검증을 5번 반복하는 방식으로 바꿨다.</li>
+      <li>처음 결과에서 음량 차이만 보는 기준선이 모델과 비슷하거나 앞섰다(산업용 팬 기준선 0.755, 모델 0.68 - 0.73). 이후 모든 결과를 이 기준선과 함께 확인했다.</li>
+      <li>처음에 냉장고 1.000, 에어컨 0.91 - 0.97처럼 지나치게 높은 기기가 있었다. 정상과 이상의 출처가 다른 데이터였고, 출처 차이를 맞힌 점수로 판단해 신뢰 어려움으로 분류했다.</li>
+      <li>청취로 확인된 라벨 수정 후보 6개를 반영했다.</li>
+    </ul>
+  </section>
+
+  <section id="direct">
+    <h2>공개 데이터로 학습해 직접 수집으로 평가</h2>
+    <p>공개 출처의 정상음만으로 학습하고 직접 녹음과 유튜브 클립으로 평가했다. 직접 녹음은 모두 정상이라 AUC는 정상과 이상이 모두 있는 기기에서만 계산했다.</p>
+    <div class="tablewrap"><table>
+      <tr><th>기기</th><th class="n">학습 정상</th><th class="n">평가 정상</th><th class="n">평가 이상</th><th class="n">오경보율</th><th class="n">검출률</th><th class="n">AUC</th></tr>
+      <tr><td>헤어드라이어</td><td class="n">1,100</td><td class="n">6</td><td class="n">0</td><td class="n">100%</td><td class="n">-</td><td class="n">-</td></tr>
+      <tr><td>세탁기</td><td class="n">459</td><td class="n">18</td><td class="n">1</td><td class="n">33%</td><td class="n">0/1</td><td class="n">-</td></tr>
+      <tr><td>건조기</td><td class="n">293</td><td class="n">16</td><td class="n">9</td><td class="n">19%</td><td class="n">0%</td><td class="n">0.26</td></tr>
+      <tr><td>에어컨</td><td class="n">36</td><td class="n">18</td><td class="n">14</td><td class="n">56%</td><td class="n">57%</td><td class="n">0.59</td></tr>
+      <tr><td>냉장고</td><td class="n">47</td><td class="n">0</td><td class="n">22</td><td class="n">-</td><td class="n">41%</td><td class="n">-</td></tr>
+    </table></div>
+    <p>헤어드라이어는 DCASE 정상으로 학습했더니 직접 녹음한 정상 6개 모두가 임계값을 넘었고 점수 중앙값이 임계값의 약 67배였다. 소리가 아니라 녹음 환경 차이를 이상으로 본 것이다. 그래서 앱은 미리 학습한 모델이 아니라 사용하는 환경에서 정상음을 직접 등록하게 만들었다. 표본이 적어 경향 자료로만 본다.</p>
+  </section>
+
+  <section id="leak">
+    <h2>데이터 누수 점검</h2>
+    <p>결과를 내놓기 전에 학습과 평가가 섞이지 않았는지 따로 확인했다.</p>
+    <div class="tablewrap"><table>
+      <tr><th>점검</th><th>결과</th></tr>
+      <tr><td>교차검증 폴드 250개에서 분할 단위, 원본 녹음 ID 겹침</td><td>0건</td></tr>
+      <tr><td>완전히 같은 파일(md5)</td><td>0건</td></tr>
+      <tr><td>거의 같은 소리(다른 묶음, 특징 거리 기준)</td><td>28쌍. 에어컨 11쌍, 세탁기 9쌍은 직접 녹음과 원본 미확인 폴더가 같은 녹음으로 보임</td></tr>
+      <tr><td>중복 제거 후 재평가</td><td>에어컨 0.934에서 0.834, 세탁기 0.595에서 0.568</td></tr>
+      <tr><td>설정 선택의 낙관성(다른 4개 기기로 설정을 고르고 평가)</td><td>평균 0.805 (최종 설정 0.818)</td></tr>
+      <tr><td>앱 방식 점수 정규화로 평가</td><td>평균 0.815 (순위 평균 앙상블 0.818)</td></tr>
+    </table></div>
+    <p>주력 DCASE 5종에는 누수가 없었다. 누수가 있던 곳은 에어컨과 세탁기이고, 해당 클립을 빼고 결과표를 고쳤다. 두 기기는 원래 한계 기기로 분류했다.</p>
+  </section>
+
+  <section id="limit">
+    <h2>한계</h2>
+    <ul>
+      <li>세탁기 0.568, 건조기 0.575. 라벨이 불확실한 이상음을 빼도 0.61, 0.58로 비슷했다. 정상과 이상의 출처를 맞추면 평가 자체가 어려워진다.</li>
+      <li>선풍기, 에어컨, 냉장고는 정상과 이상을 서로 다른 곳에서 모아 점수를 신뢰할 수 없다.</li>
+      <li>작동 상태(세탁물 유무, 회전 리듬, 충격음 비율) 특징을 더하면 세탁기가 0.59에서 0.62 - 0.68로 조금 오르지만 출처와 겹쳐 상태 때문이라고 단정하지 못한다.</li>
+      <li>이상음 청취 확인이 일부만 되어 있다. 후속으로는 가전별로 정상과 이상을 같은 조건에서 새로 녹음해야 한다.</li>
+      <li>설정을 같은 교차검증 점수로 골라 최종 숫자는 약간 낙관적이다.</li>
+    </ul>
+  </section>
+
+  <section id="demo">
+    <h2>로컬 데모</h2>
+    <p>데모는 컴퓨터에서 직접 실행하는 앱이다. 정상 소리를 올려 정상 분포를 학습하고, 진단할 소리를 넣으면 이상 점수와 정상 분포 위의 위치를 보여준다. 점수 1이 임계값이다.</p>
+    <pre>pip install streamlit librosa scikit-learn soundfile matplotlib
+streamlit run app/app.py</pre>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">7조 오디오데이터분석 기말 프로젝트. 오디오 데이터는 라이선스 때문에 이 사이트에 포함하지 않았다. 수치는 원본 녹음 단위 5겹 교차검증 5회 반복 평균이다.</div>
+</footer>
+
+<script>
+const DATA = [
+  ["전동칫솔", 0.895, 0.015, 0], ["헤어드라이어", 0.817, 0.047, 0], ["산업용 베어링", 0.802, 0.041, 0],
+  ["산업용 팬", 0.801, 0.024, 0], ["청소기", 0.773, 0.054, 0],
+  ["선풍기", 0.809, 0.174, 1], ["에어컨", 0.834, 0.267, 1], ["냉장고", 0.910, 0.146, 1], ["건조기", 0.575, 0.124, 1], ["세탁기", 0.568, 0.209, 1]
+];
+const bars = document.getElementById("bars");
+DATA.forEach(([name, v, sd, weak]) => {
+  const row = document.createElement("div"); row.className = "bar" + (weak ? " weak" : ""); row.setAttribute("role", "listitem");
+  const lo = Math.max(0, v - sd), hi = Math.min(1, v + sd);
+  row.innerHTML = '<div class="name">' + name + '</div><div class="track"><div class="fill" style="width:' + v * 100 + '%"></div>' +
+    '<div class="err" style="left:' + lo * 100 + '%;width:' + (hi - lo) * 100 + '%"></div><div class="half" style="left:50%"></div></div>' +
+    '<div class="val">' + v.toFixed(3) + ' ±' + sd.toFixed(3) + '</div>';
+  bars.appendChild(row);
+});
+
+const STEPS = [["첫 설정", 0.667, "로그멜 64밴드, PCA 30"], ["선형 스펙트럼", 0.699, "128구간으로 교체"], ["PCA 100, k=1", 0.770, "차원과 이웃 수"], ["PCA 250 + 백색화", 0.811, "차원 보정"], ["MFCC 추가", 0.818, "최종 설정"]];
+(function () {
+  const svg = document.getElementById("stepsvg"), W = 760, H = 270, L = 56, R = 24, T = 20, B = 62, lo = 0.6, hi = 0.85;
+  const x = i => L + i * (W - L - R) / (STEPS.length - 1), y = v => T + (hi - v) / (hi - lo) * (H - T - B);
+  let s = "";
+  [0.6, 0.65, 0.7, 0.75, 0.8, 0.85].forEach(t => { s += '<line class="axis" x1="' + L + '" x2="' + (W - R) + '" y1="' + y(t) + '" y2="' + y(t) + '"/><text x="' + (L - 8) + '" y="' + (y(t) + 4) + '" text-anchor="end">' + t.toFixed(2) + '</text>'; });
+  s += '<polyline class="line" points="' + STEPS.map((p, i) => x(i) + "," + y(p[1])).join(" ") + '"/>';
+  STEPS.forEach((p, i) => {
+    s += '<circle class="dot' + (i === STEPS.length - 1 ? " end" : "") + '" cx="' + x(i) + '" cy="' + y(p[1]) + '" r="5"/>';
+    s += '<text x="' + x(i) + '" y="' + (y(p[1]) - 12) + '" text-anchor="middle">' + p[1].toFixed(3) + '</text>';
+    s += '<text class="lab" x="' + x(i) + '" y="' + (H - 36) + '" text-anchor="middle">' + p[0] + '</text>';
+    s += '<text class="lab" x="' + x(i) + '" y="' + (H - 20) + '" text-anchor="middle">' + p[2] + '</text>';
+  });
+  svg.innerHTML = s;
+})();
+
+(function () {
+  const c = document.getElementById("spec"), dpr = window.devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
+  c.width = w * dpr; c.height = h * dpr; const g = c.getContext("2d"); g.scale(dpr, dpr);
+  const cs = getComputedStyle(document.documentElement), acc = cs.getPropertyValue("--accent").trim(), alt = cs.getPropertyValue("--alert").trim();
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const cols = Math.floor(w / 4), rows = Math.floor(h / 4);
+  for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
+    const f = 1 - j / rows, hum = Math.exp(-Math.pow((f - 0.18) / 0.05, 2)) + 0.6 * Math.exp(-Math.pow((f - 0.36) / 0.04, 2));
+    const burst = (i > cols * 0.62 && i < cols * 0.68) ? Math.exp(-Math.pow((f - 0.7) / 0.22, 2)) : 0;
+    const a = Math.min(1, 0.08 + 0.55 * hum + 0.12 * rnd() + burst);
+    g.globalAlpha = a; g.fillStyle = burst > 0.3 ? alt : acc; g.fillRect(i * 4, j * 4, 3, 3);
+  }
+})();
+</script>
+</body>
+</html>
