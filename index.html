@@ -24,15 +24,22 @@
   <div class="hero">
     <canvas id="heroSpec" role="img" aria-label="소리의 스펙트로그램을 본뜬 장식 그림"></canvas>
     <h1>가전은 달라도, 고장은 같은 소리를 낼까?</h1>
-    <p class="lead">내 기기의 정상 소리를 들려주면, 평소와 다른 소리를 알려준다. 고장 소리 없이 정상 소리만으로 학습하고, 계산은 이 브라우저 안에서 끝난다. 소리는 어디로도 전송되지 않는다.</p>
+    <p class="lead">전동칫솔부터 세탁기, 냉장고까지 프로젝트에서 다룬 기기 10종의 이상음을 판단한다. 내 기기의 정상 소리를 들려주면 평소와 다른 소리를 알려준다. 고장 소리 없이 정상 소리만으로 학습하고, 계산은 이 브라우저 안에서 끝난다. 소리는 어디로도 전송되지 않는다.</p>
   </div>
 
   <section id="demo">
     <h2>데모</h2>
     <p>마이크로 직접 녹음하거나 파일을 올린다. 마이크가 없으면 예시 소리로 흐름을 볼 수 있다.</p>
     <div class="steps-demo">
+      <div class="step" id="step0">
+        <h3><span class="no">0</span>기기 선택</h3>
+        <p class="small">기기마다 정상 소리를 따로 등록한다. 기기별로 교차검증에서 얼마나 믿을 만했는지도 같이 보여준다.</p>
+        <div class="devs" id="devGrid" role="radiogroup" aria-label="기기 선택"></div>
+        <div class="devinfo" id="devInfo"></div>
+      </div>
+
       <div class="step" id="step1">
-        <h3><span class="no">1</span>정상 소리 등록</h3>
+        <h3><span class="no">1</span><span id="regTitle">정상 소리 등록</span></h3>
         <p class="small">기기가 평소처럼 돌 때 소리를 20초 이상, 여러 번 나눠 등록할수록 판정이 안정된다. 소리는 5초 구간으로 나눠 쓴다.</p>
         <div class="btns">
           <button class="primary rec" id="btnMic1" type="button">마이크로 녹음</button>
@@ -45,7 +52,7 @@
       </div>
 
       <div class="step off" id="step2">
-        <h3><span class="no">2</span>진단</h3>
+        <h3><span class="no">2</span><span id="diagTitle">진단</span></h3>
         <p class="small">등록한 소리와 같은 기기의 소리를 넣는다. 점수 1.00이 임계값이고, 넘으면 이상으로 본다.</p>
         <div class="btns">
           <button class="primary rec" id="btnMic2" type="button" disabled>마이크로 녹음</button>
@@ -65,7 +72,7 @@
         </div>
       </div>
     </div>
-    <div class="note">브라우저의 잡음 억제, 자동 음량 조절, 에코 제거는 끄고 녹음한다. 등록할 때와 진단할 때 마이크와 거리를 같게 두어야 오경보가 줄어든다. 예시 소리는 이 사이트가 만든 가짜 기계음이다.</div>
+    <div class="note">브라우저의 잡음 억제, 자동 음량 조절, 에코 제거는 끄고 녹음한다. 등록할 때와 진단할 때 마이크와 거리를 같게 두어야 오경보가 줄어든다. 예시 소리는 이 사이트가 만든 가짜 기계음이라 어느 기기를 골라도 같다.</div>
   </section>
 
   <section id="how">
@@ -127,10 +134,10 @@
       <tr><td>헤어드라이어</td><td class="n">1,100</td><td class="n">6</td><td class="n">0</td><td class="n">100%</td><td class="n">-</td><td class="n">-</td></tr>
       <tr><td>세탁기</td><td class="n">459</td><td class="n">18</td><td class="n">1</td><td class="n">67%</td><td class="n">0/1</td><td class="n">-</td></tr>
       <tr><td>건조기</td><td class="n">293</td><td class="n">16</td><td class="n">9</td><td class="n">38%</td><td class="n">11%</td><td class="n">0.18</td></tr>
-      <tr><td>에어컨</td><td class="n">36</td><td class="n">18</td><td class="n">14</td><td class="n">100%</td><td class="n">100%</td><td class="n">0.75</td></tr>
+      <tr><td>에어컨</td><td class="n">36</td><td class="n">18</td><td class="n">14</td><td class="n">100%</td><td class="n">93%</td><td class="n">0.75</td></tr>
       <tr><td>냉장고</td><td class="n">47</td><td class="n">0</td><td class="n">22</td><td class="n">-</td><td class="n">100%</td><td class="n">-</td></tr>
     </table></div>
-    <p>헤어드라이어는 DCASE 정상으로 학습했더니 직접 녹음한 정상 6개 모두가 임계값을 넘었고 점수 중앙값이 임계값의 약 7.7배였다. 소리가 아니라 녹음 환경 차이를 이상으로 본 것이다. 에어컨은 정상 18개 전부에 경보가 울려서 검출률 100%도 의미가 없다. 그래서 이 데모는 미리 학습한 모델이 아니라 사용하는 환경에서 정상음을 직접 등록하게 만들었다. 표본이 적어 경향으로만 본다.</p>
+    <p>헤어드라이어는 DCASE 정상으로 학습했더니 직접 녹음한 정상 6개 모두가 임계값을 넘었고 점수 중앙값이 임계값의 약 7.7배였다. 소리가 아니라 녹음 환경 차이를 이상으로 본 것이다. 에어컨은 정상 18개 전부에 경보가 울려서 검출률 93%도 의미가 없다. 그래서 이 데모는 미리 학습한 모델이 아니라 사용하는 환경에서 정상음을 직접 등록하게 만들었다. 표본이 적어 경향으로만 본다.</p>
   </section>
 
   <section id="leak">
@@ -166,9 +173,9 @@
 <script>
 const DATA = [
   ["전동칫솔", 0.986, 0.047, 0.950, 0], ["헤어드라이어", 0.806, 0.048, 0.227, 0], ["산업용 베어링", 0.772, 0.052, 0.270, 0],
-  ["산업용 팬", 0.773, 0.051, 0.120, 0], ["청소기", 0.767, 0.042, 0.487, 0],
+  ["산업용 팬", 0.773, 0.051, 0.120, 0], ["청소기", 0.767, 0.038, 0.485, 0],
   ["세탁기", 0.712, 0.137, 0.199, 1], ["건조기", 0.549, 0.113, 0.214, 1],
-  ["선풍기", 0.755, 0.356, 0.869, 1], ["에어컨", 0.816, 0.367, 0.721, 1], ["냉장고", 0.887, 0.572, 1.000, 1]
+  ["선풍기", 0.755, 0.356, 0.865, 1], ["에어컨", 0.816, 0.362, 0.662, 1], ["냉장고", 0.887, 0.491, 0.981, 1]
 ];
 const bars = document.getElementById("bars");
 DATA.forEach(([name, v, fa, tp, weak]) => {

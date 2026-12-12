@@ -2,7 +2,23 @@
 (function () {
   const $ = id => document.getElementById(id);
   const MIN_SEG = 8, GOOD_SEG = 20, MAX_SEG = 300;
-  const state = { det: null, dirty: true, files: [], g: 0, normalSeeds: 1 };
+  const DEVICES = [
+    { k: "toothbrush", n: "전동칫솔", t: "가전", auc: 0.986, fa: 5, tp: 95, tier: "hi", tip: "칫솔을 켠 채 마이크에서 5cm 앞에 고정한다. 브러시 모드는 하나만 쓴다." },
+    { k: "hairdryer", n: "헤어드라이어", t: "가전", auc: 0.806, fa: 5, tp: 23, tier: "mid", tip: "바람 세기와 온도를 고정하고 30cm 거리에서 녹음한다. 바람이 마이크에 직접 닿지 않게 한다." },
+    { k: "vacuum", n: "청소기", t: "가전", auc: 0.767, fa: 4, tp: 49, tier: "mid", tip: "흡입 세기 하나로, 바닥에서 돌리는 소리를 1m 거리에서 녹음한다." },
+    { k: "washer", n: "세탁기", t: "가전", auc: 0.712, fa: 14, tp: 20, tier: "lo", tip: "세탁, 헹굼, 탈수는 소리가 달라서 한 단계만 등록하고 같은 단계를 진단한다." },
+    { k: "dryer", n: "건조기", t: "가전", auc: 0.549, fa: 11, tp: 21, tier: "lo", tip: "AUC가 무작위 수준이다. 같은 코스, 같은 시점의 소리끼리만 비교한다." },
+    { k: "fan", n: "선풍기", t: "가전", auc: 0.755, fa: 36, tp: 87, tier: "lo", tip: "바람 세기 하나를 고정한다. 평가 데이터의 출처가 달라 점수 해석에 주의한다." },
+    { k: "aircon", n: "에어컨", t: "가전", auc: 0.816, fa: 36, tp: 66, tier: "lo", tip: "실내기 옆 1m, 같은 모드로 녹음한다. 평가 데이터의 출처가 달라 점수 해석에 주의한다." },
+    { k: "fridge", n: "냉장고", t: "가전", auc: 0.887, fa: 49, tp: 98, tier: "lo", tip: "컴프레서가 도는 구간을 녹음한다. 평가 데이터의 출처가 달라 점수 해석에 주의한다." },
+    { k: "ind_fan", n: "산업용 팬", t: "산업용", auc: 0.773, fa: 5, tp: 12, tier: "mid", tip: "기계에서 일정한 거리를 두고 같은 부하로 녹음한다." },
+    { k: "ind_bearing", n: "산업용 베어링", t: "산업용", auc: 0.772, fa: 5, tp: 27, tier: "mid", tip: "회전수와 부하를 고정하고 센서 위치를 바꾸지 않는다." }
+  ];
+  const TIER = { hi: "신뢰 높음", mid: "보통", lo: "해석 주의" };
+  const profiles = {}; let cur = DEVICES[0].k;
+  DEVICES.forEach(d => profiles[d.k] = { det: null, dirty: true, files: [], g: 0 });
+  let normalSeeds = 1;
+  const state = new Proxy({}, { get: (_, p) => p === "normalSeeds" ? normalSeeds : profiles[cur][p], set: (_, p, v) => { if (p === "normalSeeds") normalSeeds = v; else profiles[cur][p] = v; return true; } });
   const ctxAudio = () => new (window.AudioContext || window.webkitAudioContext)({ sampleRate: Dsp.SR });
 
   async function decode(arrayBuf) {
@@ -89,8 +105,20 @@
 
   /* ---- 이벤트 ---- */
   async function filesToNormal(list) { for (const f of list) { try { addNormal(f.name, await decode(await f.arrayBuffer())); } catch (e) { $("regStatus").textContent = f.name + ": 읽을 수 없는 파일이다."; } await nextTick(); } }
+  function selectDev(k) {
+    cur = k; const d = DEVICES.find(x => x.k === k);
+    document.querySelectorAll(".dev").forEach(b => b.setAttribute("aria-checked", String(b.dataset.k === k)));
+    $("devInfo").innerHTML = '<div><span class="k">신뢰도</span><span class="tier ' + d.tier + '">' + TIER[d.tier] + '</span></div>' +
+      '<div><span class="k">교차검증 AUC</span><span class="v">' + d.auc.toFixed(3) + '</span></div>' +
+      '<div><span class="k">정상 오경보 / 이상 검출</span><span class="v">' + d.fa + '% / ' + d.tp + '%</span></div>' +
+      '<div><span class="k">녹음 방법</span>' + d.tip + '</div>';
+    $("regTitle").textContent = d.n + " 정상 소리 등록"; $("diagTitle").textContent = d.n + " 진단";
+    $("result").classList.remove("show"); $("diagStatus").textContent = ""; refreshReg();
+  }
   document.addEventListener("DOMContentLoaded", () => {
-    refreshReg();
+    $("devGrid").innerHTML = DEVICES.map(d => '<button type="button" class="dev" role="radio" aria-checked="false" data-k="' + d.k + '"><span class="nm">' + d.n + '</span><span class="tg">' + d.t + ' · AUC ' + d.auc.toFixed(2) + '</span></button>').join("");
+    $("devGrid").addEventListener("click", e => { const b = e.target.closest(".dev"); if (b) selectDev(b.dataset.k); });
+    selectDev(cur);
     recorder($("btnMic1"), $("regStatus"), (y, n) => addNormal(n + " " + (state.files.length + 1), y));
     recorder($("btnMic2"), $("diagStatus"), (y, n) => diagnose(y, n));
     $("file1").addEventListener("change", e => { filesToNormal([...e.target.files]); e.target.value = ""; });
@@ -98,7 +126,7 @@
     $("btnExNorm").addEventListener("click", async () => { for (let i = 0; i < 8; i++) { addNormal("예시 정상 " + (state.normalSeeds++), Dsp.synth("normal", 15, 11 * state.normalSeeds + 3)); await nextTick(); } });
     $("btnExAb").addEventListener("click", () => diagnose(Dsp.synth("abnormal", 10, 901 + Math.floor(Math.random() * 50)), "예시 이상음"));
     $("btnExNo").addEventListener("click", () => diagnose(Dsp.synth("normal", 10, 5000 + Math.floor(Math.random() * 50)), "예시 정상음"));
-    $("btnClear").addEventListener("click", () => { state.files = []; state.g = 0; state.dirty = true; state.det = null; $("result").classList.remove("show"); refreshReg(); });
-    window.__demo = { state, build, diagnose, addNormal };
+    $("btnClear").addEventListener("click", () => { profiles[cur] = { det: null, dirty: true, files: [], g: 0 }; $("result").classList.remove("show"); refreshReg(); });
+    window.__demo = { state, build, diagnose, addNormal, selectDev, profiles };
   });
 })();
