@@ -89,3 +89,16 @@ button:disabled { opacity: .4; cursor: not-allowed; }
 .trace.show { display: block; }
 button.live-on { background: var(--alert); border-color: var(--alert); color: #000; }
 @media (max-width: 720px) { button, .btn { min-height: 46px; font-size: 15px; } .vt { font-size: 34px; } .btns { gap: 8px; } }
+/* 좁은 화면에서 내용이 그리드 칸을 밀어내지 않게 한다 */
+.app { grid-template-columns: 220px minmax(0, 1fr); }
+.main, .panel, .panels > *, .viz > * { min-width: 0; }
+.dev .nm { white-space: nowrap; }
+.meta { overflow-wrap: anywhere; }
+@media (max-width: 720px) {
+  .app { grid-template-columns: minmax(0, 1fr); }
+  .panels, .viz { grid-template-columns: minmax(0, 1fr); }
+  .devs { grid-auto-columns: 148px; }
+  .log li { grid-template-columns: 64px 1fr 48px 76px; gap: 6px; padding: 7px 10px; }
+}
+.dev .ct { white-space: nowrap; }
+.btn { display: inline-flex; align-items: center; }
