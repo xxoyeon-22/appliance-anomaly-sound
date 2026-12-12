@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>이상음 진단기</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="tool.css">
+</head>
+<body>
+<div class="app">
+  <header class="bar">
+    <b>이상음 진단기</b>
+    <span class="priv">소리는 이 기기 밖으로 나가지 않는다</span>
+    <a href="index.html">설명과 결과</a>
+  </header>
+
+  <aside class="side" aria-label="기기">
+    <div class="sidehead">기기</div>
+    <div class="devs" id="devs" role="radiogroup" aria-label="기기 선택"></div>
+  </aside>
+
+  <main class="main">
+    <div class="titlerow">
+      <h1 id="devName"></h1>
+      <span class="tier" id="devTier"></span>
+      <span class="meta" id="devMeta"></span>
+    </div>
+    <p class="tip" id="devTip"></p>
+
+    <div class="panels">
+      <section class="panel" aria-labelledby="pReg">
+        <h2 id="pReg">1 기준 소리<small>정상일 때</small></h2>
+        <div class="meter" aria-hidden="true"><i id="meterFill"></i><u></u></div>
+        <div class="mline"><span id="regCount">0개 구간</span><span id="regState">등록 필요</span></div>
+        <div class="btns">
+          <button class="primary rec" id="recReg" type="button">녹음</button>
+          <label class="btn"><input type="file" id="fileReg" accept="audio/*" multiple>파일</label>
+          <button type="button" id="exReg">예시</button>
+          <button type="button" id="clearReg">지우기</button>
+        </div>
+        <ul class="chips" id="regList"></ul>
+      </section>
+
+      <section class="panel" id="panelDiag" aria-labelledby="pDiag">
+        <h2 id="pDiag">2 진단<small>지금 소리</small></h2>
+        <div class="verdict" id="verdictBox"><span class="vt" id="vt">대기</span><span class="vs" id="vs">-</span></div>
+        <div class="gauge" aria-hidden="true"><i id="gFill"></i><u id="gThr"></u></div>
+        <div class="mline"><span>0</span><span id="gMax">3</span></div>
+        <div class="btns">
+          <button class="primary rec" id="recDiag" type="button">녹음</button>
+          <label class="btn"><input type="file" id="fileDiag" accept="audio/*">파일</label>
+          <button type="button" id="exNo">예시 정상</button>
+          <button type="button" id="exAb">예시 이상</button>
+        </div>
+        <div class="status" id="status" aria-live="polite"></div>
+      </section>
+    </div>
+
+    <div class="viz" id="viz">
+      <figure><canvas id="hist" role="img" aria-label="정상 점수 분포와 진단 점수"></canvas><figcaption>정상 점수 분포, 삼각형이 진단 구간</figcaption></figure>
+      <figure><canvas id="spec" role="img" aria-label="스펙트로그램"></canvas><figcaption>스펙트로그램</figcaption></figure>
+    </div>
+    <div class="segs" id="segs"></div>
+
+    <h3 class="logh">기록</h3>
+    <ol class="log" id="log"></ol>
+  </main>
+</div>
+<script src="dsp.js"></script>
+<script src="tool.js"></script>
+</body>
+</html>
