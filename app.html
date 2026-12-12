@@ -50,11 +50,13 @@
         <div class="gauge" aria-hidden="true"><i id="gFill"></i><u id="gThr"></u></div>
         <div class="mline"><span>0</span><span id="gMax">3</span></div>
         <div class="btns">
-          <button class="primary rec" id="recDiag" type="button">녹음</button>
+          <button class="primary" id="live" type="button">실시간 듣기</button>
+          <button class="rec" id="recDiag" type="button">녹음</button>
           <label class="btn"><input type="file" id="fileDiag" accept="audio/*">파일</label>
           <button type="button" id="exNo">예시 정상</button>
           <button type="button" id="exAb">예시 이상</button>
         </div>
+        <canvas id="trace" class="trace" role="img" aria-label="실시간 점수 추이"></canvas>
         <div class="status" id="status" aria-live="polite"></div>
       </section>
     </div>

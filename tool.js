@@ -87,6 +87,36 @@
     for (let t = 0; t < T; t++) for (let b = 0; b < 64; b++) { const v = (Math.max(L[t][b * 2], L[t][b * 2 + 1]) - lo) / (hi - lo); g.globalAlpha = Math.min(1, Math.max(0, v)) ** 1.4; g.fillRect(t * cw, h - (b + 1) * ch, cw + .5, ch + .5); } g.globalAlpha = 1;
   }
 
+  /* ---- 실시간 듣기: 마이크로 계속 듣고 1초마다 최근 5초를 판정한다 ---- */
+  let LV = null;
+  async function startLive() {
+    let stream; try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }); }
+    catch (e) { setStatus("마이크를 쓸 수 없다. 브라우저 권한을 확인한다. (https 주소에서만 된다)"); return; }
+    const det = build(), ac = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: Dsp.SR }); if (ac.state === "suspended") await ac.resume();
+    const sr = ac.sampleRate, WIN = Math.round(5 * sr), ring = new Float32Array(WIN); let filled = 0;
+    const src = ac.createMediaStreamSource(stream), proc = ac.createScriptProcessor(4096, 1, 1), mute = ac.createGain(); mute.gain.value = 0;
+    proc.onaudioprocess = e => { const x = e.inputBuffer.getChannelData(0); ring.copyWithin(0, x.length); ring.set(x.subarray(Math.max(0, x.length - WIN)), WIN - Math.min(x.length, WIN)); filled = Math.min(WIN, filled + x.length); };
+    src.connect(proc); proc.connect(mute); mute.connect(ac.destination);
+    let wake = null; try { wake = await navigator.wakeLock.request("screen"); } catch (e) {}
+    const hist = []; $("trace").classList.add("show");
+    const tick = () => {
+      if (filled < 2 * sr) { setStatus("듣는 중 " + (filled / sr).toFixed(1) + "초 (2초부터 판정)"); return; }
+      let y = ring.subarray(WIN - filled), sc = det.score(Dsp.features(sr === Dsp.SR ? y : y)); hist.push(sc); if (hist.length > 60) hist.shift();
+      const last = hist.slice(-3).sort((a, b) => a - b), m = last[Math.floor(last.length / 2)], bad = m > 1;
+      const vt = $("vt"); vt.textContent = bad ? "이상 의심" : "정상 범위"; vt.className = "vt " + (bad ? "bad" : "good"); $("vs").textContent = m.toFixed(2); gauge(m);
+      drawTrace(hist); setStatus("실시간 판정 중 · 최근 " + Math.min(5, filled / sr).toFixed(0) + "초 기준");
+      if (LV && LV.bad !== bad) { LV.bad = bad; const t = new Date(); cp().log.unshift({ time: t.toTimeString().slice(0, 8), label: "실시간", score: m, bad }); cp().log = cp().log.slice(0, 20); renderLog(); }
+    };
+    LV = { stream, ac, proc, src, wake, timer: setInterval(tick, 1000), bad: null }; $("live").textContent = "듣기 중지"; $("live").classList.add("live-on");
+  }
+  function stopLive() { if (!LV) return; clearInterval(LV.timer); try { LV.proc.disconnect(); LV.src.disconnect(); } catch (e) {} LV.stream.getTracks().forEach(t => t.stop()); LV.ac.close(); if (LV.wake) LV.wake.release().catch(() => {}); LV = null; $("live").textContent = "실시간 듣기"; $("live").classList.remove("live-on"); setStatus("듣기를 멈췄다."); }
+  function drawTrace(h) {
+    const [g, w, ht] = fit($("trace")), top = Math.max(2, ...h) * 1.1; g.clearRect(0, 0, w, ht);
+    const Y = v => ht - 6 - v / top * (ht - 12); g.strokeStyle = css("--muted"); g.setLineDash([4, 4]); g.beginPath(); g.moveTo(0, Y(1)); g.lineTo(w, Y(1)); g.stroke(); g.setLineDash([]);
+    g.lineWidth = 2; g.strokeStyle = css("--accent"); g.beginPath(); h.forEach((v, i) => { const x = h.length < 2 ? w : i / (h.length - 1) * (w - 4) + 2; i ? g.lineTo(x, Y(v)) : g.moveTo(x, Y(v)); }); g.stroke();
+    const v = h[h.length - 1]; g.fillStyle = v > 1 ? css("--alert") : css("--ok"); g.fillRect(w - 8, Y(v) - 4, 8, 8);
+  }
+
   /* ---- 화면 ---- */
   function renderLog() { $("log").innerHTML = cp().log.map(l => '<li><span>' + l.time + '</span><span>' + l.label + '</span><span>' + l.score.toFixed(2) + '</span><span class="' + (l.bad ? "bad" : "good") + '">' + (l.bad ? "이상 의심" : "정상 범위") + "</span></li>").join(""); }
   function render() {
@@ -96,11 +126,11 @@
     $("meterFill").style.width = Math.min(100, n / GOOD * 100) + "%";
     $("regCount").textContent = n + "개 구간 · " + p.files.length + "개 파일"; $("regState").textContent = n === 0 ? "등록 필요" : n < MIN ? "최소 " + MIN + "개 필요" : n < GOOD ? "사용 가능" : "충분";
     $("regList").innerHTML = p.files.map(f => "<li>" + f.name.replace(/[<>&]/g, "") + " · " + f.segs.length + "</li>").join("");
-    $("panelDiag").classList.toggle("off", !ok); ["recDiag", "exNo", "exAb"].forEach(i => $(i).disabled = !ok); $("fileDiag").disabled = !ok; $("clearReg").disabled = n === 0;
+    $("panelDiag").classList.toggle("off", !ok); ["live", "recDiag", "exNo", "exAb"].forEach(i => $(i).disabled = !ok); $("fileDiag").disabled = !ok; $("clearReg").disabled = n === 0;
     document.querySelectorAll(".dev").forEach(b => { b.setAttribute("aria-checked", String(b.dataset.k === cur)); b.classList.toggle("ready", nSeg(P[b.dataset.k]) >= MIN); b.querySelector(".ct").textContent = nSeg(P[b.dataset.k]) + "구간"; });
   }
   function select(k) {
-    cur = k; $("vt").textContent = "대기"; $("vt").className = "vt idle"; $("vs").textContent = "-"; gauge(0); $("viz").classList.remove("show"); $("segs").innerHTML = ""; setStatus(""); render(); renderLog();
+    stopLive(); $("trace").classList.remove("show"); cur = k; $("vt").textContent = "대기"; $("vt").className = "vt idle"; $("vs").textContent = "-"; gauge(0); $("viz").classList.remove("show"); $("segs").innerHTML = ""; setStatus(""); render(); renderLog();
   }
   document.addEventListener("DOMContentLoaded", async () => {
     $("devs").innerHTML = DEVICES.map(d => '<button type="button" class="dev" role="radio" aria-checked="false" data-k="' + d.k + '"><span class="nm"><i class="dot"></i>' + d.n + '</span><span class="ct">0구간</span><span class="tg">' + d.t + " · AUC " + d.auc.toFixed(2) + "</span></button>").join("");
@@ -113,6 +143,7 @@
     $("exNo").addEventListener("click", () => diagnose(Dsp.synth("normal", 10, 5000 + Math.floor(Math.random() * 50)), "예시 정상"));
     $("exAb").addEventListener("click", () => diagnose(Dsp.synth("abnormal", 10, 901 + Math.floor(Math.random() * 50)), "예시 이상"));
     $("clearReg").addEventListener("click", () => { P[cur] = { files: [], g: 0, det: null, dirty: true, log: P[cur].log }; save(cur); select(cur); });
+    $("live").addEventListener("click", () => LV ? stopLive() : startLive());
     window.__tool = { P, select, diagnose, addNormal };
   });
 })();
